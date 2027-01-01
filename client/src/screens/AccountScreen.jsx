@@ -19,7 +19,7 @@ const AccountScreen = () => {
   const [loadingProfile, setLoadingProfile] = useState(false);
 
   const navigate = useNavigate();
-  const { userInfo, setUserInfo, updateSession } = useContext(StoreContext);
+  const { userInfo, handleLogout, updateSession } = useContext(StoreContext);
 
   useEffect(() => {
     if (!userInfo) {
@@ -96,9 +96,7 @@ const AccountScreen = () => {
   };
 
   const logoutHandler = () => {
-    setUserInfo(null);
-    localStorage.removeItem('userInfo');
-    localStorage.removeItem('cartItems');
+    handleLogout();
     navigate('/login');
   };
 
@@ -119,6 +117,7 @@ const AccountScreen = () => {
       link.click();
       link.parentNode.removeChild(link);
     } catch (err) {
+      console.error('Invoice download error:', err);
       toast.error('Failed to download invoice');
     }
   };
@@ -397,9 +396,9 @@ const AccountScreen = () => {
                 <div className="bg-surface rounded-2xl p-6 shadow-sm border border-accent-gold/20">
                   <div className="flex justify-between items-center mb-6">
                     <h3 className="text-xl font-bold">Recent Orders</h3>
-                    <Link to="/orderlist" className="text-sm font-semibold text-accent-gold hover:text-accent-gold transition-colors">
+                    <button onClick={() => setActiveTab('track_orders')} className="text-sm font-semibold text-accent-gold hover:text-accent-gold transition-colors">
                       View All
-                    </Link>
+                    </button>
                   </div>
                   
                   {loadingOrders ? (

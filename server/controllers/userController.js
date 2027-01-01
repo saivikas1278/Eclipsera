@@ -6,6 +6,20 @@ const User = require('../models/userModel');
 const generateToken = require('../utils/generateToken');
 const { sendEmail } = require('../utils/sendEmail');
 
+const buildUserSessionPayload = (user, includeToken = true) => ({
+  _id: user._id,
+  name: user.name,
+  firstName: user.firstName,
+  lastName: user.lastName,
+  gender: user.gender,
+  mobile: user.mobile,
+  email: user.email,
+  isAdmin: user.isAdmin,
+  avatar: user.avatar,
+  addresses: user.addresses || [],
+  ...(includeToken ? { token: generateToken(user._id) } : {}),
+});
+
 /**
  * @desc    Register a new user
  * @route   POST /api/users
@@ -49,14 +63,7 @@ const registerUser = asyncHandler(async (req, res) => {
       text: `Hi ${user.name},\n\nWelcome to Eclipsera! We're thrilled to have you here.\n\nShop our latest collections at https://eclipsera.com\n\nThanks,\nThe Eclipsera Team`,
     });
 
-    res.status(201).json({
-      _id: user._id,
-      name: user.name,
-      email: user.email,
-      isAdmin: user.isAdmin,
-      avatar: user.avatar,
-      token: generateToken(user._id),
-    });
+    res.status(201).json(buildUserSessionPayload(user));
   } else {
     res.status(400);
     throw new Error('Invalid user data');
@@ -78,19 +85,7 @@ const authUser = asyncHandler(async (req, res) => {
   // bcrypt.compare() safely compares the plain text password from the request
   // with the hashed password stored in our database.
   if (user && (await bcrypt.compare(password, user.password))) {
-    // Passwords matched! Return the user data and a fresh JWT
-    res.json({
-      _id: user._id,
-      name: user.name,
-      firstName: user.firstName,
-      lastName: user.lastName,
-      gender: user.gender,
-      mobile: user.mobile,
-      email: user.email,
-      isAdmin: user.isAdmin,
-      avatar: user.avatar,
-      token: generateToken(user._id),
-    });
+    res.json(buildUserSessionPayload(user));
   } else {
     res.status(401); // 401 Unauthorized
     throw new Error('Invalid email or password');
@@ -106,17 +101,7 @@ const getUserProfile = asyncHandler(async (req, res) => {
   const user = await User.findById(req.user._id);
 
   if (user) {
-    res.json({
-      _id: user._id,
-      name: user.name,
-      firstName: user.firstName,
-      lastName: user.lastName,
-      gender: user.gender,
-      mobile: user.mobile,
-      email: user.email,
-      isAdmin: user.isAdmin,
-      avatar: user.avatar,
-    });
+    res.json(buildUserSessionPayload(user, false));
   } else {
     res.status(404);
     throw new Error('User not found');
@@ -157,19 +142,7 @@ const updateUserProfile = asyncHandler(async (req, res) => {
 
     const updatedUser = await user.save();
 
-    res.json({
-      _id: updatedUser._id,
-      name: updatedUser.name,
-      firstName: updatedUser.firstName,
-      lastName: updatedUser.lastName,
-      gender: updatedUser.gender,
-      mobile: updatedUser.mobile,
-      email: updatedUser.email,
-      isAdmin: updatedUser.isAdmin,
-      avatar: updatedUser.avatar,
-      token: generateToken(updatedUser._id),
-      addresses: updatedUser.addresses,
-    });
+    res.json(buildUserSessionPayload(updatedUser));
   } else {
     res.status(404);
     throw new Error('User not found');
@@ -304,7 +277,7 @@ const setDefaultAddress = asyncHandler(async (req, res) => {
  * @access  Private/Admin
  */
 const getUsers = asyncHandler(async (req, res) => {
-  const users = await User.find({}).select('-password');
+  const users = await User.find({}).select('-password').sort({ createdAt: -1 }).lean();
   res.json(users);
 });
 
@@ -439,14 +412,7 @@ const googleAuth = asyncHandler(async (req, res) => {
     });
   }
 
-  res.status(200).json({
-    _id: user._id,
-    name: user.name,
-    email: user.email,
-    isAdmin: user.isAdmin,
-    avatar: user.avatar,
-    token: generateToken(user._id),
-  });
+  res.status(200).json(buildUserSessionPayload(user));
 });
 
 /**
@@ -466,8 +432,7 @@ const forgotPassword = asyncHandler(async (req, res) => {
   const resetToken = user.getResetPasswordToken();
   await user.save({ validateBeforeSave: false });
 
-  // Create reset URL (Using origin for environment flexibility)
-  const origin = req.headers.origin || 'http://localhost:5173';
+  const origin = process.env.FRONTEND_URL || req.headers.origin || 'http://localhost:3000';
   const resetUrl = `${origin}/reset-password/${resetToken}`;
 
   const message = `You are receiving this email because you (or someone else) requested a password reset. \n\nPlease click on the following link, or paste this into your browser to complete the process:\n\n${resetUrl}\n\nIf you did not request this, please ignore this email and your password will remain unchanged.`;

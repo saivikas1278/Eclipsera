@@ -35,7 +35,7 @@ const SearchScreen = () => {
   const [aiInsights, setAiInsights] = useState(null);
   const [isMobileFiltersOpen, setIsMobileFiltersOpen] = useState(false);
 
-  const categories = ['All', 'Jewelry', 'Home Decor', 'Candles', 'New', 'BestSellers', 'Gifts'];
+  const categories = ['All', 'Jewelry', 'Home Decor', 'Candles', 'Apparel', 'Accessories', 'Gifts', 'General', 'New', 'BestSellers'];
 
   const fetchAiProducts = async (query) => {
     try {

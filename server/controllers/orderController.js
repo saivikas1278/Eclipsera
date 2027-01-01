@@ -1,29 +1,65 @@
 const asyncHandler = require('express-async-handler');
 const mongoose = require('mongoose');
+const crypto = require('crypto');
 const Order = require('../models/orderModel');
 const Product = require('../models/productModel');
+const Cart = require('../models/cartModel');
 const Notification = require('../models/notificationModel');
 const Razorpay = require('razorpay');
 const { generateInvoicePDF } = require('../services/invoiceService');
 const { sendOrderConfirmation } = require('../services/emailService');
 const { recordAuditLog } = require('../services/auditService');
+const { clearCache } = require('../services/cacheService');
+const { sendEmail } = require('../utils/sendEmail');
+const { escapeRegex } = require('../utils/regex');
+const { generateOrderAccessToken, verifyOrderAccessToken } = require('../utils/orderToken');
+
+const isCodPaymentMethod = (method) => method === 'COD' || method === 'Cash On Delivery';
+
+const isAuthorizedForOrder = (order, req) => {
+  if (req.user && req.user.isAdmin) {
+    return true;
+  }
+  if (order.user) {
+    const ownerId = order.user._id ? order.user._id.toString() : order.user.toString();
+    return Boolean(req.user && ownerId === req.user._id.toString());
+  }
+  const guestToken = req.headers['x-order-token'] || req.query.token;
+  return verifyOrderAccessToken(order._id, guestToken);
+};
+
+const restoreOrderStock = async (order) => {
+  for (const item of order.orderItems || []) {
+    const qty = Number(item.quantity || item.qty || 1);
+    const update = { $inc: { countInStock: qty } };
+    if (item.variant) {
+      await Product.updateOne(
+        { _id: item.product, 'variants.name': item.variant },
+        { $inc: { countInStock: qty, 'variants.$.countInStock': qty } }
+      );
+    } else {
+      await Product.findByIdAndUpdate(item.product, update);
+    }
+  }
+  await clearCache('products_all');
+  await clearCache('products_top');
+};
 
 /**
  * @desc    Create new order
  * @route   POST /api/orders
- * @access  Private
+ * @access  Public / Private (optionalProtect)
  */
 const addOrderItems = asyncHandler(async (req, res) => {
   const {
     orderItems,
     shippingAddress,
-    totalPrice,
     paymentMethod,
     paymentReceipt,
     utrNumber,
   } = req.body;
 
-  if (orderItems && orderItems.length === 0) {
+  if (!Array.isArray(orderItems) || orderItems.length === 0) {
     res.status(400);
     throw new Error('No order items');
   }
@@ -34,7 +70,7 @@ const addOrderItems = asyncHandler(async (req, res) => {
     const existingOrderWithUtr = await Order.findOne({
       utrNumber: cleanedUtr,
       isCancelled: false,
-    });
+    }).lean();
     if (existingOrderWithUtr) {
       res.status(400);
       throw new Error(`This 12-digit UTR/Reference number (${cleanedUtr}) has already been recorded for order #${existingOrderWithUtr._id.toString().slice(-6)}. Duplicate transactions are not permitted.`);
@@ -45,46 +81,87 @@ const addOrderItems = asyncHandler(async (req, res) => {
   session.startTransaction();
 
   try {
+    const verifiedOrderItems = [];
+    const lowStockProducts = [];
+
     for (const item of orderItems) {
+      const qty = Number(item.qty ?? item.quantity);
+      if (!Number.isInteger(qty) || qty < 1) {
+        throw new Error(`Invalid quantity for product ${item.name || item.product}`);
+      }
+
       const product = await Product.findById(item.product).session(session);
       if (!product) {
-        throw new Error(`Product ${item.name} not found`);
+        throw new Error(`Product ${item.name || item.product} not found`);
       }
-      if (product.countInStock < item.quantity && product.countInStock < item.qty) {
-        const qty = item.qty || item.quantity;
-        throw new Error(`Insufficient stock for ${product.name}. Only ${product.countInStock} available, requested ${qty}.`);
-      }
-      // Decrement stock
-      const qty = item.qty || item.quantity || 1;
-      await Product.findByIdAndUpdate(
-        item.product,
-        { $inc: { countInStock: -qty } },
-        { session }
-      );
 
-      // Automated Low-Stock Alert to Admin if units drop <= 3
-      const remainingStock = product.countInStock - qty;
+      const matchedVariant = item.variant
+        ? product.variants?.find((v) => v.name === item.variant)
+        : null;
+
+      let remainingStock = product.countInStock - qty;
+
+      if (matchedVariant) {
+        const updatedVariantProduct = await Product.findOneAndUpdate(
+          {
+            _id: product._id,
+            variants: { $elemMatch: { name: item.variant, countInStock: { $gte: qty } } },
+          },
+          {
+            $inc: {
+              'variants.$.countInStock': -qty,
+              countInStock: -Math.min(qty, Math.max(0, product.countInStock)),
+            },
+          },
+          { session, new: true }
+        );
+
+        if (!updatedVariantProduct) {
+          throw new Error(
+            `Insufficient stock for ${product.name} (${item.variant}). Only ${matchedVariant.countInStock} available, requested ${qty}.`
+          );
+        }
+        const updatedVariant = updatedVariantProduct.variants.find((v) => v.name === item.variant);
+        remainingStock = updatedVariant ? updatedVariant.countInStock : updatedVariantProduct.countInStock;
+      } else {
+        const updatedProduct = await Product.findOneAndUpdate(
+          { _id: product._id, countInStock: { $gte: qty } },
+          { $inc: { countInStock: -qty } },
+          { session, new: true }
+        );
+
+        if (!updatedProduct) {
+          throw new Error(
+            `Insufficient stock for ${product.name}. Only ${product.countInStock} available, requested ${qty}.`
+          );
+        }
+        remainingStock = updatedProduct.countInStock;
+      }
+
+      verifiedOrderItems.push({
+        name: product.name,
+        quantity: qty,
+        price: Number(product.price),
+        product: product._id,
+        image: product.image || item.image || '',
+        variant: item.variant || '',
+        personalization: item.personalization || '',
+      });
+
       if (remainingStock <= 3) {
-        (async () => {
-          try {
-            const { sendEmail } = require('../utils/sendEmail');
-            await sendEmail({
-              to: 'eclipserapremium@gmail.com',
-              subject: `⚠️ Low Stock Alert: ${product.name} (${remainingStock} left)`,
-              text: `Inventory Warning:\n\nProduct "${product.name}" has reached low inventory threshold.\nRemaining Units: ${remainingStock}\n\nPlease restock promptly to avoid stockouts.`,
-            });
-          } catch (err) {
-            console.error('Low stock alert email error:', err.message);
-          }
-        })();
+        lowStockProducts.push({ name: product.name, remainingStock });
       }
     }
 
+    const serverTotalPrice = Number(
+      verifiedOrderItems.reduce((sum, item) => sum + item.price * item.quantity, 0).toFixed(2)
+    );
+
     const order = new Order({
-      orderItems,
+      orderItems: verifiedOrderItems,
       shippingAddress,
-      totalPrice,
-      paymentMethod,
+      totalPrice: serverTotalPrice,
+      paymentMethod: paymentMethod || 'COD',
       paymentReceipt,
       utrNumber: cleanedUtr,
       user: req.user ? req.user._id : undefined,
@@ -92,14 +169,36 @@ const addOrderItems = asyncHandler(async (req, res) => {
 
     const createdOrder = await order.save({ session });
 
+    if (req.user) {
+      await Cart.findOneAndUpdate(
+        { user: req.user._id },
+        { items: [], abandonedEmailSent: false },
+        { session }
+      );
+    }
+
     await session.commitTransaction();
     session.endSession();
+
+    await clearCache('products_all');
+    await clearCache('products_top');
+
+    // Low-stock admin email alerts outside transaction
+    for (const lowItem of lowStockProducts) {
+      sendEmail({
+        to: process.env.ADMIN_EMAIL || 'eclipserapremium@gmail.com',
+        subject: `⚠️ Low Stock Alert: ${lowItem.name} (${lowItem.remainingStock} left)`,
+        text: `Inventory Warning:\n\nProduct "${lowItem.name}" has reached low inventory threshold.\nRemaining Units: ${lowItem.remainingStock}\n\nPlease restock promptly to avoid stockouts.`,
+      }).catch((err) => console.error('Low stock alert email error:', err.message));
+    }
+
+    const guestToken = !createdOrder.user ? generateOrderAccessToken(createdOrder._id) : undefined;
 
     // Asynchronously generate invoice and send email outside the transaction
     (async () => {
       try {
         const pdfBuffer = await generateInvoicePDF(createdOrder);
-        await sendOrderConfirmation(createdOrder, pdfBuffer);
+        await sendOrderConfirmation(createdOrder, pdfBuffer, guestToken);
       } catch (err) {
         console.error('Background Invoice/Email Error:', err);
       }
@@ -111,7 +210,11 @@ const addOrderItems = asyncHandler(async (req, res) => {
       io.to('admin-room').emit('order:created', createdOrder);
     }
 
-    res.status(201).json(createdOrder);
+    const responsePayload = guestToken
+      ? { ...createdOrder.toObject(), guestToken }
+      : createdOrder;
+
+    res.status(201).json(responsePayload);
   } catch (error) {
     await session.abortTransaction();
     session.endSession();
@@ -132,14 +235,14 @@ const getOrders = asyncHandler(async (req, res) => {
 
   let query = {};
   if (search) {
-    const mongoose = require('mongoose');
     if (mongoose.Types.ObjectId.isValid(search)) {
       query._id = search;
     } else {
+      const safeSearch = escapeRegex(search);
       query = {
         $or: [
-          { 'shippingAddress.email': { $regex: search, $options: 'i' } },
-          { 'shippingAddress.name': { $regex: search, $options: 'i' } }
+          { 'shippingAddress.email': { $regex: safeSearch, $options: 'i' } },
+          { 'shippingAddress.name': { $regex: safeSearch, $options: 'i' } }
         ]
       };
     }
@@ -186,7 +289,10 @@ const getOrders = asyncHandler(async (req, res) => {
  * @access  Private
  */
 const getMyOrders = asyncHandler(async (req, res) => {
-  const orders = await Order.find({ user: req.user._id }).populate('orderItems.product', 'image').lean();
+  const orders = await Order.find({ user: req.user._id })
+    .populate('orderItems.product', 'image')
+    .sort({ createdAt: -1 })
+    .lean();
   res.json(orders);
 });
 
@@ -197,17 +303,11 @@ const getOrderById = asyncHandler(async (req, res) => {
     .lean();
 
   if (order) {
-    if (order.user) {
-      // Only allow admin or the user who created the order to view it
-      if (req.user && (order.user._id.toString() === req.user._id.toString() || req.user.isAdmin)) {
-        res.json(order);
-      } else {
-        res.status(401);
-        throw new Error('Not authorized to view this order');
-      }
-    } else {
-      // Guest order
+    if (isAuthorizedForOrder(order, req)) {
       res.json(order);
+    } else {
+      res.status(401);
+      throw new Error('Not authorized to view this order');
     }
   } else {
     res.status(404);
@@ -219,6 +319,11 @@ const createRazorpayOrder = asyncHandler(async (req, res) => {
   const order = await Order.findById(req.params.id);
 
   if (order) {
+    if (!isAuthorizedForOrder(order, req)) {
+      res.status(401);
+      throw new Error('Not authorized to initiate payment for this order');
+    }
+
     const razorpay = new Razorpay({
       key_id: process.env.RAZORPAY_KEY_ID,
       key_secret: process.env.RAZORPAY_KEY_SECRET,
@@ -247,6 +352,23 @@ const updateOrderToPaid = asyncHandler(async (req, res) => {
   const order = await Order.findById(req.params.id);
 
   if (order) {
+    if (!isAuthorizedForOrder(order, req)) {
+      res.status(401);
+      throw new Error('Not authorized to update payment for this order');
+    }
+
+    if (req.body.razorpay_order_id && req.body.razorpay_signature && process.env.RAZORPAY_KEY_SECRET) {
+      const expectedSignature = crypto
+        .createHmac('sha256', process.env.RAZORPAY_KEY_SECRET)
+        .update(`${req.body.razorpay_order_id}|${req.body.razorpay_payment_id}`)
+        .digest('hex');
+
+      if (expectedSignature !== req.body.razorpay_signature) {
+        res.status(400);
+        throw new Error('Invalid Razorpay payment signature');
+      }
+    }
+
     order.isPaid = true;
     order.financialStatus = 'PAID';
     order.paidAt = Date.now();
@@ -265,7 +387,6 @@ const updateOrderToPaid = asyncHandler(async (req, res) => {
     }
 
     // Send admin alert asynchronously
-    const { sendEmail } = require('../utils/sendEmail');
     const itemNames = updatedOrder.orderItems?.map(item => `${item.quantity || 1}x ${item.name}`).join(', ') || 'Items';
     sendEmail({
       to: process.env.ADMIN_EMAIL || 'eclipserapremium@gmail.com',
@@ -319,6 +440,14 @@ const updateOrderFulfillment = asyncHandler(async (req, res) => {
     if (status === 'DELIVERED') {
       order.isDelivered = true;
       order.deliveredAt = Date.now();
+    }
+
+    if (status) {
+      order.trackingHistory.push({
+        status,
+        note: note || '',
+        date: Date.now(),
+      });
     }
 
     const updatedOrder = await order.save();
@@ -387,11 +516,9 @@ const downloadInvoice = asyncHandler(async (req, res) => {
     .populate('orderItems.product', 'image name');
 
   if (order) {
-    if (order.user) {
-      if (!req.user || (order.user._id.toString() !== req.user._id.toString() && !req.user.isAdmin)) {
-        res.status(401);
-        throw new Error('Not authorized to view this invoice');
-      }
+    if (!isAuthorizedForOrder(order, req)) {
+      res.status(401);
+      throw new Error('Not authorized to view this invoice');
     }
     
     try {
@@ -448,13 +575,7 @@ const bulkUpdateOrderStatuses = asyncHandler(async (req, res) => {
 
     // CRITICAL: Stock restoration logic
     if (restoringStatuses.includes(status) && !restoringStatuses.includes(oldStatus)) {
-      for (const item of order.orderItems) {
-        const product = await Product.findById(item.product);
-        if (product) {
-          product.countInStock += item.quantity;
-          await product.save();
-        }
-      }
+      await restoreOrderStock(order);
     }
     
     await order.save();
@@ -541,13 +662,7 @@ const cancelOrder = asyncHandler(async (req, res) => {
 
     const restoringStatuses = ['CANCELLED', 'RETURN_APPROVED', 'REFUNDED'];
     if (!restoringStatuses.includes(oldStatus)) {
-      for (const item of order.orderItems) {
-        const product = await Product.findById(item.product);
-        if (product) {
-          product.countInStock += item.quantity;
-          await product.save();
-        }
-      }
+      await restoreOrderStock(order);
     }
 
     const updatedOrder = await order.save();
@@ -579,7 +694,7 @@ const cancelOrder = asyncHandler(async (req, res) => {
       
       let emailMessage = `Hello ${customerFirstName},\n\nWe are writing to let you know that your order containing (${itemNames}) has been cancelled.\n\nReason for cancellation: ${order.cancelReason}\n\nAny payments made have been refunded and should appear in your account within 5-7 business days. We sincerely apologize for any inconvenience this may cause.`;
       
-      if (order.paymentMethod === 'Cash On Delivery') {
+      if (isCodPaymentMethod(order.paymentMethod)) {
         emailMessage = `Hello ${customerFirstName},\n\nWe regret to inform you that we are currently unable to fulfill your Cash on Delivery (COD) order for (${itemNames}).\n\nReason: ${order.cancelReason}\n\nYour order has been cancelled. However, if you would still like to receive these items, please visit our website and place a new order using a prepaid method (Credit Card/UPI). We would love to fulfill it for you!`;
       }
       

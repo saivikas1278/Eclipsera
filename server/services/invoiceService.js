@@ -40,7 +40,7 @@ const generateInvoicePDF = (order) => {
         // Customer Details on the right
         .text(customerName, 300, 200)
         .text(customerEmail, 300, 215)
-        .text(`${order.shippingAddress.address}, ${order.shippingAddress.city}, ${order.shippingAddress.country}`, 300, 230)
+        .text(`${order.shippingAddress?.address || ''}, ${order.shippingAddress?.city || ''}, ${order.shippingAddress?.country || ''}`, 300, 230)
         .moveDown();
 
       // Table Header
@@ -58,14 +58,15 @@ const generateInvoicePDF = (order) => {
       let position = invoiceTableTop + 30;
       for (i = 0; i < order.orderItems.length; i++) {
         const item = order.orderItems[i];
-        const lineTotal = item.price * item.quantity;
+        const qty = Number(item.quantity || item.qty || 1);
+        const lineTotal = item.price * qty;
         // Keep name short so it doesn't overlap
         let shortName = item.name;
         if (shortName.length > 30) shortName = shortName.substring(0, 30) + '...';
 
         doc.text(shortName, 50, position);
         doc.text(`INR ${item.price.toFixed(2)}`, 280, position, { width: 90, align: 'right' });
-        doc.text(item.quantity, 370, position, { width: 90, align: 'right' });
+        doc.text(qty, 370, position, { width: 90, align: 'right' });
         doc.text(`INR ${lineTotal.toFixed(2)}`, 400, position, { width: 90, align: 'right' });
         position += 20;
       }

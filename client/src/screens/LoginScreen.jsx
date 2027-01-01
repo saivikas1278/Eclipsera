@@ -21,7 +21,7 @@ const LoginScreen = () => {
     mode: 'onTouched',
   });
 
-  const { setUserInfo } = useContext(StoreContext);
+  const { updateSession } = useContext(StoreContext);
   const navigate = useNavigate();
   const location = useLocation();
 
@@ -33,8 +33,7 @@ const LoginScreen = () => {
     try {
       const config = { headers: { 'Content-Type': 'application/json' } };
       const { data } = await axios.post('/api/users/login', dataForm, config);
-      setUserInfo(data);
-      localStorage.setItem('userInfo', JSON.stringify(data));
+      updateSession(data);
       navigate(redirect);
     } catch (err) {
       setError(err.response?.data?.message || err.message);
@@ -52,8 +51,7 @@ const LoginScreen = () => {
         { credential: credentialResponse.credential },
         config
       );
-      setUserInfo(data);
-      localStorage.setItem('userInfo', JSON.stringify(data));
+      updateSession(data);
       navigate(redirect);
     } catch (err) {
       setError(err.response?.data?.message || err.message);

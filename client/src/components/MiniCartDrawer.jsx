@@ -1,12 +1,12 @@
-import { useContext, useEffect } from 'react';
+import { useContext, useEffect, useCallback } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { StoreContext } from '../context/StoreContext';
 
 const MiniCartDrawer = () => {
-  const { cartItems, removeFromCart, isCartDrawerOpen, setIsCartDrawerOpen, userInfo } = useContext(StoreContext);
+  const { cartItems, removeFromCart, isCartDrawerOpen, setIsCartDrawerOpen } = useContext(StoreContext);
   const navigate = useNavigate();
 
-  const closeDrawer = () => setIsCartDrawerOpen(false);
+  const closeDrawer = useCallback(() => setIsCartDrawerOpen(false), [setIsCartDrawerOpen]);
 
   // Close on Escape key
   useEffect(() => {
@@ -15,15 +15,11 @@ const MiniCartDrawer = () => {
     };
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [isCartDrawerOpen]);
+  }, [isCartDrawerOpen, closeDrawer]);
 
   const checkoutHandler = () => {
     closeDrawer();
-    if (userInfo) {
-      navigate('/shipping');
-    } else {
-      navigate('/login?redirect=/shipping');
-    }
+    navigate('/shipping');
   };
 
   const subtotal = cartItems.reduce((acc, item) => acc + item.qty * item.price, 0).toFixed(2);
@@ -61,7 +57,7 @@ const MiniCartDrawer = () => {
             </div>
           ) : (
             cartItems.map((item) => (
-              <div key={item._id} className="flex gap-4 border-b border-accent-gold/5 pb-6">
+              <div key={item.cartItemId || item._id} className="flex gap-4 border-b border-accent-gold/5 pb-6">
                 <img src={item.image} alt={item.name} className="w-20 h-20 object-cover rounded-md border border-accent-gold/20" />
                 <div className="flex-1 flex flex-col justify-between">
                   <div>
@@ -91,28 +87,12 @@ const MiniCartDrawer = () => {
         {/* Footer */}
         {cartItems.length > 0 && (
           <div className="p-6 border-t border-accent-gold/10 bg-bg-base">
-            {/* Free Shipping Progress Bar */}
+            {/* Complimentary Shipping Notice */}
             <div className="mb-6">
-              {subtotal >= 2000 ? (
-                <div className="flex items-center gap-2 text-green-500 font-bold text-sm mb-2 justify-center">
-                  <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M5 13l4 4L19 7" /></svg>
-                  You've unlocked FREE Shipping!
-                </div>
-              ) : (
-                <>
-                  <div className="text-text-secondary text-sm mb-2 text-center">
-                    Add <span className="text-accent-gold font-bold font-serif">₹{(2000 - subtotal).toFixed(2)}</span> more for <span className="font-bold text-text-primary">FREE Shipping</span>
-                  </div>
-                  <div className="w-full bg-surface/50 rounded-full h-2 overflow-hidden border border-accent-gold/10">
-                    <div 
-                      className="bg-accent-gold h-2 rounded-full transition-all duration-500 ease-out relative overflow-hidden" 
-                      style={{ width: `${Math.min((subtotal / 2000) * 100, 100)}%` }}
-                    >
-                      <div className="absolute top-0 left-0 w-full h-full bg-white/20 animate-pulse"></div>
-                    </div>
-                  </div>
-                </>
-              )}
+              <div className="flex items-center gap-2 text-green-500 font-bold text-sm mb-2 justify-center">
+                <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M5 13l4 4L19 7" /></svg>
+                Complimentary Standard Shipping Included
+              </div>
             </div>
 
             <div className="flex justify-between items-center mb-6">

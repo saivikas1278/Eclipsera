@@ -1,8 +1,7 @@
-import { useState, useEffect, useContext } from 'react';
+import { useState, useEffect, useContext, useCallback } from 'react';
 import { useNavigate } from 'react-router-dom';
 import axios from 'axios';
 import { StoreContext } from '../context/StoreContext';
-import ProfileSidebar from '../components/ProfileSidebar'; // Can be removed later
 
 const NotificationsScreen = ({ setActiveTab }) => {
   const { userInfo } = useContext(StoreContext);
@@ -12,19 +11,12 @@ const NotificationsScreen = ({ setActiveTab }) => {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
 
-  useEffect(() => {
-    if (!userInfo) {
-      navigate('/login');
-      return;
-    }
-    fetchNotifications();
-  }, [navigate, userInfo]);
-
-  const getAuthHeader = () => ({
+  const getAuthHeader = useCallback(() => ({
     headers: { Authorization: `Bearer ${userInfo.token}` }
-  });
+  }), [userInfo?.token]);
 
-  const fetchNotifications = async () => {
+  const fetchNotifications = useCallback(async () => {
+    if (!userInfo?.token) return;
     try {
       setLoading(true);
       const { data } = await axios.get('/api/notifications', getAuthHeader());
@@ -34,7 +26,15 @@ const NotificationsScreen = ({ setActiveTab }) => {
     } finally {
       setLoading(false);
     }
-  };
+  }, [userInfo?.token, getAuthHeader]);
+
+  useEffect(() => {
+    if (!userInfo) {
+      navigate('/login');
+      return;
+    }
+    fetchNotifications();
+  }, [navigate, userInfo, fetchNotifications]);
 
   const markAsRead = async (id) => {
     try {

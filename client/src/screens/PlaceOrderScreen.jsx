@@ -84,6 +84,8 @@ const PlaceOrderScreen = () => {
             price: item.price,
             product: item._id,
             image: item.image,
+            variant: item.variant || '',
+            personalization: item.personalization || '',
           })),
           shippingAddress,
           totalPrice: Number(totalPrice),
@@ -95,10 +97,16 @@ const PlaceOrderScreen = () => {
       );
 
       // Successfully placed the order in the database!
+      if (data.guestToken) {
+        try {
+          sessionStorage.setItem(`order_token_${data._id}`, data.guestToken);
+        } catch (storageErr) {
+          console.error('Failed to store guest order token:', storageErr);
+        }
+      }
       clearCart();
       toast.success('Order placed successfully!');
-      // Navigate them to the order details page
-      navigate(`/order/${data._id}`);
+      navigate(data.guestToken ? `/order/${data._id}?token=${data.guestToken}` : `/order/${data._id}`);
     } catch (err) {
       if (err.response && err.response.status === 401) {
         // Token is expired or invalid
@@ -132,11 +140,11 @@ const PlaceOrderScreen = () => {
       const config = {
         headers: {
           'Content-Type': 'multipart/form-data',
-          Authorization: `Bearer ${userInfo.token}`,
+          ...(userInfo?.token && { Authorization: `Bearer ${userInfo.token}` }),
         },
       };
 
-      const { data } = await axios.post('/api/upload', formData, config);
+      const { data } = await axios.post('/api/upload/receipt', formData, config);
       setPaymentReceipt(data);
       setUploadingReceipt(false);
       toast.success('Receipt uploaded successfully!');
@@ -175,7 +183,7 @@ const PlaceOrderScreen = () => {
             {cartItems.length === 0 ? (
               <p className="text-gray-500 italic">Your cart is empty</p>
             ) : (
-              <ul className="divide-y divide-walnut/10">
+              <ul className="divide-y divide-accent-gold/10">
                 {cartItems.map((item, index) => (
                   <li key={index} className="py-4 flex flex-col sm:flex-row items-start sm:items-center gap-4 sm:gap-6">
                     <img 

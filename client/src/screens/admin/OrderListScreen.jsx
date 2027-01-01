@@ -61,7 +61,8 @@ const OrderListScreen = () => {
 
   // Real-time WebSocket sync for live orders and Kanban transitions
   useEffect(() => {
-    const socket = io();
+    const socketUrl = import.meta.env.VITE_API_URL || undefined;
+    const socket = io(socketUrl, { withCredentials: true });
     socket.emit('join-admin');
 
     socket.on('order:created', (newOrder) => {
@@ -565,7 +566,7 @@ const OrderListScreen = () => {
             <div className="sticky top-0 bg-[#050505] z-10 px-6 py-4 border-b border-accent-gold/10 flex justify-between items-center">
               <div className="flex items-center gap-3">
                 <h2 className="text-2xl font-serif font-bold text-text-primary">Order for {selectedOrder.user?.name || 'Customer'}</h2>
-                {selectedOrder.paymentMethod === 'Cash On Delivery' && (
+                {(selectedOrder.paymentMethod === 'COD' || selectedOrder.paymentMethod === 'Cash On Delivery') && (
                   <span className="bg-red-900/30 text-red-400 border border-red-500/30 px-3 py-1 rounded-full text-xs font-bold uppercase tracking-wider shadow-sm">COD</span>
                 )}
               </div>
@@ -590,15 +591,15 @@ const OrderListScreen = () => {
                       </a>
                     )}
                   </div>
-                  <div className="bg-bg-base p-4 rounded-xl border border-walnut/10">
-                    <p className="text-text-primary"><span className="font-semibold">Name:</span> {selectedOrder.user?.name || 'N/A'}</p>
-                    <p className="text-text-primary"><span className="font-semibold">Email:</span> {selectedOrder.user?.email || 'N/A'}</p>
+                  <div className="bg-bg-base p-4 rounded-xl border border-accent-gold/15">
+                    <p className="text-text-primary"><span className="font-semibold">Name:</span> {selectedOrder.user?.name || selectedOrder.shippingAddress?.name || 'N/A'}</p>
+                    <p className="text-text-primary"><span className="font-semibold">Email:</span> {selectedOrder.user?.email || selectedOrder.shippingAddress?.email || 'N/A'}</p>
                   </div>
                 </div>
 
                 <div>
                   <h3 className="text-lg font-bold text-accent-gold mb-3">Shipping Address</h3>
-                  <div className="bg-bg-base p-4 rounded-xl border border-walnut/10 text-text-primary">
+                  <div className="bg-bg-base p-4 rounded-xl border border-accent-gold/15 text-text-primary">
                     <p>{selectedOrder.shippingAddress.address}</p>
                     <p>{selectedOrder.shippingAddress.city}, {selectedOrder.shippingAddress.state} {selectedOrder.shippingAddress.postalCode}</p>
                     <p>{selectedOrder.shippingAddress.country}</p>
@@ -610,12 +611,16 @@ const OrderListScreen = () => {
 
                 <div>
                   <h3 className="text-lg font-bold text-accent-gold mb-3">Order Items</h3>
-                  <div className="bg-bg-base rounded-xl border border-walnut/10 overflow-hidden divide-y divide-walnut/10">
+                  <div className="bg-bg-base rounded-xl border border-accent-gold/15 overflow-hidden divide-y divide-accent-gold/10">
                     {selectedOrder.orderItems.map((item, index) => (
                       <div key={index} className="p-4 flex justify-between items-center">
                         <div>
                           <p className="font-bold text-text-primary">{item.name}</p>
-                          <p className="text-sm text-text-secondary">Qty: {item.quantity}</p>
+                          <p className="text-sm text-text-secondary">
+                            Qty: {item.quantity}
+                            {item.variant ? ` • ${item.variant}` : ''}
+                            {item.personalization ? ` • "${item.personalization}"` : ''}
+                          </p>
                         </div>
                         <p className="font-bold text-accent-gold">₹{item.price * item.quantity}</p>
                       </div>
@@ -625,7 +630,7 @@ const OrderListScreen = () => {
 
                 <div>
                   <h3 className="text-lg font-bold text-accent-gold mb-3">Financial Summary</h3>
-                  <div className="bg-bg-base p-4 rounded-xl border border-walnut/10">
+                  <div className="bg-bg-base p-4 rounded-xl border border-accent-gold/15">
                     <div className="flex justify-between font-bold text-lg text-text-primary mt-2 pt-2">
                       <span>Total:</span>
                       <span className="text-accent-gold">₹{selectedOrder.totalPrice.toFixed(2)}</span>
@@ -637,7 +642,7 @@ const OrderListScreen = () => {
                       Payment Method: <span className="font-bold text-accent-gold">{selectedOrder.paymentMethod || 'N/A'}</span>
                     </p>
                     {selectedOrder.paymentMethod === 'PHONEPE' && (
-                      <div className="mt-4 pt-4 border-t border-walnut/10">
+                      <div className="mt-4 pt-4 border-t border-accent-gold/15">
                         <p className="font-bold text-text-primary mb-2">Direct P2P UPI Payment</p>
                         
                         {selectedOrder.utrNumber && (
@@ -664,7 +669,7 @@ const OrderListScreen = () => {
                             <a href={selectedOrder.paymentReceipt} target="_blank" rel="noreferrer" className="text-accent-gold underline text-sm">
                               View Uploaded Receipt
                             </a>
-                            <div className="mt-2 w-32 h-32 rounded border border-walnut/10 overflow-hidden">
+                            <div className="mt-2 w-32 h-32 rounded border border-accent-gold/15 overflow-hidden">
                               <img src={selectedOrder.paymentReceipt} alt="Receipt" className="w-full h-full object-cover" />
                             </div>
                           </div>
@@ -673,7 +678,7 @@ const OrderListScreen = () => {
                         )}
 
                         {!selectedOrder.isVerifiedByAdmin && (selectedOrder.utrNumber || selectedOrder.paymentReceipt) && !selectedOrder.isCancelled && (
-                          <div className="w-full mt-4 bg-bg-base p-4 rounded-xl border border-walnut/10">
+                          <div className="w-full mt-4 bg-bg-base p-4 rounded-xl border border-accent-gold/15">
                             {!showDeclineOptions ? (
                               <div className="flex gap-2 w-full">
                                 <button
@@ -697,7 +702,7 @@ const OrderListScreen = () => {
                                 <select
                                   value={declineReason}
                                   onChange={(e) => setDeclineReason(e.target.value)}
-                                  className="w-full bg-surface border border-walnut/20 text-text-primary text-sm rounded-lg p-2 min-h-12 focus:outline-none focus:border-accent-gold"
+                                  className="w-full bg-surface border border-accent-gold/20 text-text-primary text-sm rounded-lg p-2 min-h-12 focus:outline-none focus:border-accent-gold"
                                 >
                                   {predefinedReasons.map((r, idx) => (
                                     <option key={idx} value={r}>{r}</option>
@@ -709,7 +714,7 @@ const OrderListScreen = () => {
                                     value={customReason}
                                     onChange={(e) => setCustomReason(e.target.value)}
                                     placeholder="Type your exact reason here..."
-                                    className="w-full bg-surface border border-walnut/20 text-text-primary text-sm rounded-lg p-2 h-20 resize-none focus:outline-none focus:border-accent-gold"
+                                    className="w-full bg-surface border border-accent-gold/20 text-text-primary text-sm rounded-lg p-2 h-20 resize-none focus:outline-none focus:border-accent-gold"
                                   />
                                 )}
 
@@ -717,7 +722,7 @@ const OrderListScreen = () => {
                                   <button
                                     onClick={(e) => { e.preventDefault(); setShowDeclineOptions(false); }}
                                     disabled={updateLoading}
-                                    className="w-1/3 bg-surface hover:bg-surface/80 border border-walnut/20 text-text-primary font-bold py-2 min-h-12 rounded-lg transition-colors"
+                                    className="w-1/3 bg-surface hover:bg-surface/80 border border-accent-gold/20 text-text-primary font-bold py-2 min-h-12 rounded-lg transition-colors"
                                   >
                                     Cancel
                                   </button>
@@ -743,7 +748,7 @@ const OrderListScreen = () => {
                     )}
 
                     {/* Cash On Delivery Decline Block */}
-                    {selectedOrder.paymentMethod === 'Cash On Delivery' && !selectedOrder.isCancelled && !selectedOrder.isDelivered && (
+                    {(selectedOrder.paymentMethod === 'COD' || selectedOrder.paymentMethod === 'Cash On Delivery') && !selectedOrder.isCancelled && !selectedOrder.isDelivered && (
                       <div className="w-full mt-4 bg-bg-base p-4 rounded-xl border border-red-500/30">
                         <p className="font-bold text-red-400 mb-3">Cash On Delivery Order</p>
                         {!showDeclineOptions ? (
@@ -760,7 +765,7 @@ const OrderListScreen = () => {
                             <select
                               value={declineReason}
                               onChange={(e) => setDeclineReason(e.target.value)}
-                              className="w-full bg-surface border border-walnut/20 text-text-primary text-sm rounded-lg p-2 min-h-12 focus:outline-none focus:border-accent-gold"
+                              className="w-full bg-surface border border-accent-gold/20 text-text-primary text-sm rounded-lg p-2 min-h-12 focus:outline-none focus:border-accent-gold"
                             >
                               {predefinedReasons.map((r, idx) => (
                                 <option key={idx} value={r}>{r}</option>
@@ -772,7 +777,7 @@ const OrderListScreen = () => {
                                 value={customReason}
                                 onChange={(e) => setCustomReason(e.target.value)}
                                 placeholder="Type your exact reason here..."
-                                className="w-full bg-surface border border-walnut/20 text-text-primary text-sm rounded-lg p-2 h-20 resize-none focus:outline-none focus:border-accent-gold"
+                                className="w-full bg-surface border border-accent-gold/20 text-text-primary text-sm rounded-lg p-2 h-20 resize-none focus:outline-none focus:border-accent-gold"
                               />
                             )}
 
@@ -780,7 +785,7 @@ const OrderListScreen = () => {
                               <button
                                 onClick={(e) => { e.preventDefault(); setShowDeclineOptions(false); }}
                                 disabled={updateLoading}
-                                className="w-1/3 bg-surface hover:bg-surface/80 border border-walnut/20 text-text-primary font-bold py-2 min-h-12 rounded-lg transition-colors"
+                                className="w-1/3 bg-surface hover:bg-surface/80 border border-accent-gold/20 text-text-primary font-bold py-2 min-h-12 rounded-lg transition-colors"
                               >
                                 Cancel
                               </button>

@@ -26,6 +26,7 @@ const AdminStorefrontScreen = () => {
       }
       setLoading(false);
     } catch (err) {
+      console.error('Failed to fetch storefront config:', err);
       toast.error('Failed to fetch storefront config');
       setLoading(false);
     }
@@ -65,6 +66,7 @@ const AdminStorefrontScreen = () => {
       setUploadingObj(null);
       toast.success('Image uploaded successfully');
     } catch (err) {
+      console.error('Image upload failed:', err);
       toast.error('Image upload failed');
       setUploadingObj(null);
     }
@@ -97,6 +99,7 @@ const AdminStorefrontScreen = () => {
       toast.success('Storefront updated successfully');
       setSaving(false);
     } catch (err) {
+      console.error('Failed to update storefront:', err);
       toast.error('Failed to update storefront');
       setSaving(false);
     }

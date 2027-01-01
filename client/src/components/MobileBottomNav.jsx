@@ -3,7 +3,7 @@ import { Link, useLocation } from 'react-router-dom';
 import { StoreContext } from '../context/StoreContext';
 
 const MobileBottomNav = () => {
-  const { cartItems, userInfo, setIsCartDrawerOpen, wishlistItems } = useContext(StoreContext);
+  const { cartItems, userInfo, setIsCartDrawerOpen } = useContext(StoreContext);
   const location = useLocation();
 
   const cartCount = cartItems.reduce((acc, item) => acc + item.qty, 0);

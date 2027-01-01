@@ -1,5 +1,5 @@
 import { useState, useEffect, useContext, useRef } from 'react';
-import { useParams, Link, useNavigate } from 'react-router-dom';
+import { useParams, Link } from 'react-router-dom';
 import axios from 'axios';
 import { StoreContext } from '../context/StoreContext';
 import RelatedProductsCarousel from '../components/RelatedProductsCarousel';
@@ -154,12 +154,14 @@ const ProductScreen = () => {
       { threshold: 0.1 }
     );
 
-    if (mainAddToCartRef.current) {
-      observer.observe(mainAddToCartRef.current);
+    const targetEl = mainAddToCartRef.current;
+    if (targetEl) {
+      observer.observe(targetEl);
     }
 
     return () => {
-      if (mainAddToCartRef.current) observer.unobserve(mainAddToCartRef.current);
+      if (targetEl) observer.unobserve(targetEl);
+      observer.disconnect();
     };
   }, [loading, product]);
 
@@ -244,7 +246,9 @@ const ProductScreen = () => {
           <span className="text-accent-gold/40">/</span>
           {product.category && (
             <>
-              <span className="hover:text-accent-gold transition-colors cursor-pointer">{product.category}</span>
+              <Link to={`/search?category=${encodeURIComponent(product.category)}`} className="hover:text-accent-gold transition-colors">
+                {product.category}
+              </Link>
               <span className="text-accent-gold/40">/</span>
             </>
           )}
@@ -554,7 +558,7 @@ const ProductScreen = () => {
               <Accordion title="Full Description" content={product.description} defaultOpen={true} />
               <Accordion title="The Story Behind This Piece" content={product.story || "Every piece is thoughtfully designed and handcrafted in our small studio. We believe in preserving traditional artisan techniques while designing for the modern home."} />
               <Accordion title="Materials & Care" content={product.materials || "Wipe clean with a soft, dry cloth. Avoid harsh chemicals and prolonged exposure to direct sunlight."} />
-              <Accordion title="Shipping & Returns" content={product.shippingReturns || "Free shipping on orders over ₹10,000. Returns accepted within 14 days of delivery. Custom and personalized items are final sale."} />
+              <Accordion title="Shipping & Returns" content={product.shippingReturns || "Complimentary standard shipping across India. Returns accepted within 7 days of delivery. Custom and personalized items are final sale."} />
               <Accordion title="Customer Reviews" defaultOpen={false}>
                 {product.reviews.length === 0 ? (
                   <p>No reviews yet.</p>
@@ -614,7 +618,7 @@ const ProductScreen = () => {
           )}
           {activeTab === 'Shipping' && (
             <div className="text-lg leading-relaxed text-text-primary/80 max-w-4xl animate-fade-in">
-              <p>{product.shippingReturns || "Free shipping on orders over ₹10,000. Returns accepted within 14 days of delivery. Custom and personalized items are final sale."}</p>
+              <p>{product.shippingReturns || "Complimentary standard shipping across India. Returns accepted within 7 days of delivery. Custom and personalized items are final sale."}</p>
             </div>
           )}
           {activeTab === 'Reviews' && (

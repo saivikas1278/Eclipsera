@@ -7,10 +7,14 @@ import { GoogleOAuthProvider } from '@react-oauth/google'
 import App from './App.jsx'
 import './index.css'
 
+const googleClientId =
+  import.meta.env.VITE_GOOGLE_CLIENT_ID ||
+  '624217171436-dtp8qe6j94pmsrme269v3vnsjhagsc9q.apps.googleusercontent.com';
+
 createRoot(document.getElementById('root')).render(
   <StrictMode>
     <HelmetProvider>
-      <GoogleOAuthProvider clientId="624217171436-dtp8qe6j94pmsrme269v3vnsjhagsc9q.apps.googleusercontent.com">
+      <GoogleOAuthProvider clientId={googleClientId}>
         <StoreProvider>
           <BrowserRouter>
             <App />

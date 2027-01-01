@@ -94,18 +94,18 @@ const cacheMiddleware = (keyPrefix, ttlSeconds = 60) => {
       }
     }
 
-    // 3. Cache Miss - Intercept response
+    // 3. Cache Miss - Intercept successful responses only
     res.setHeader('X-Cache', 'MISS');
     const sendResponse = res.json.bind(res);
     res.json = (body) => {
-      // Store in memory
-      setMemoryCache(key, body, ttlSeconds * 1000);
+      if (res.statusCode >= 200 && res.statusCode < 300) {
+        setMemoryCache(key, body, ttlSeconds * 1000);
 
-      // Store in Redis if connected
-      if (isRedisConnected && redisClient) {
-        redisClient.setEx(key, ttlSeconds, JSON.stringify(body)).catch((err) =>
-          console.warn('Redis set error:', err.message)
-        );
+        if (isRedisConnected && redisClient) {
+          redisClient.setEx(key, ttlSeconds, JSON.stringify(body)).catch((err) =>
+            console.warn('Redis set error:', err.message)
+          );
+        }
       }
       return sendResponse(body);
     };
@@ -118,12 +118,15 @@ const clearCache = async (keyPrefix) => {
   // Clear memory cache immediately
   clearMemoryCache(keyPrefix);
 
-  // Clear Redis if connected
+  // Clear Redis if connected using non-blocking SCAN
   if (isRedisConnected && redisClient) {
     try {
-      const keys = await redisClient.keys(`${keyPrefix}_*`);
-      if (keys.length > 0) {
-        await redisClient.del(keys);
+      const keysToDelete = [];
+      for await (const key of redisClient.scanIterator({ MATCH: `${keyPrefix}_*`, COUNT: 100 })) {
+        keysToDelete.push(key);
+      }
+      if (keysToDelete.length > 0) {
+        await redisClient.del(keysToDelete);
       }
     } catch (err) {
       console.warn('Redis clear cache error:', err.message);

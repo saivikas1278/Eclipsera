@@ -68,7 +68,7 @@ const WishlistScreen = () => {
                       <h3 className="font-bold text-text-primary text-sm md:text-lg mb-1 truncate font-serif">{product.name}</h3>
                     </Link>
                     <div className="flex flex-col sm:flex-row sm:justify-between sm:items-center mb-4 gap-2 sm:gap-0">
-                      <span className="text-accent-gold font-bold text-sm md:text-base">${product.price.toFixed(2)}</span>
+                      <span className="text-accent-gold font-bold text-sm md:text-base">₹{Number(product.price || 0).toFixed(2)}</span>
                       {product.countInStock > 0 ? (
                         <span className="text-green-500 text-xs font-bold px-2 py-1 bg-green-500/10 rounded">In Stock</span>
                       ) : (

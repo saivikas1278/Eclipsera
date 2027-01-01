@@ -1,9 +1,9 @@
-import { useState, useContext, useEffect } from 'react';
+import { useContext, useEffect } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { StoreContext } from '../context/StoreContext';
 
 const MobileNavDrawer = ({ isOpen, onClose }) => {
-  const { userInfo, updateSession } = useContext(StoreContext);
+  const { userInfo, handleLogout } = useContext(StoreContext);
   const navigate = useNavigate();
 
   // Accordion states
@@ -30,7 +30,7 @@ const MobileNavDrawer = ({ isOpen, onClose }) => {
   }, [isOpen]);
 
   const logoutHandler = () => {
-    updateSession(null);
+    handleLogout();
     onClose();
     navigate('/login');
   };

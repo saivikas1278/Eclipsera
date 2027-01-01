@@ -2,7 +2,7 @@ import { useState, useEffect, useContext } from 'react';
 import axios from 'axios';
 import { useNavigate, Link } from 'react-router-dom';
 import { StoreContext } from '../context/StoreContext';
-import ProfileSidebar from '../components/ProfileSidebar'; // Can be removed later
+import { getOrderTrackingStage } from '../utils/orderTracking';
 
 const TrackOrderScreen = ({ setActiveTab }) => {
   const [orders, setOrders] = useState([]);
@@ -70,15 +70,7 @@ const TrackOrderScreen = ({ setActiveTab }) => {
     setTimeout(() => setCopySuccess(false), 2000);
   };
 
-  const getStatusStage = (status) => {
-    switch (status) {
-      case 'PENDING': return 1;
-      case 'PROCESSING': return 2;
-      case 'SHIPPED': return 3;
-      case 'DELIVERED': return 4;
-      default: return 1;
-    }
-  };
+  const getStatusStage = (status) => getOrderTrackingStage(status);
 
   return (
     <div className="animate-fade-in relative">

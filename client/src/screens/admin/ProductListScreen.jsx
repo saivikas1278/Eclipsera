@@ -1,4 +1,4 @@
-import { useState, useEffect, useContext } from 'react';
+import { useState, useEffect, useContext, useCallback } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import axios from 'axios';
 import { StoreContext } from '../../context/StoreContext';
@@ -34,7 +34,7 @@ const ProductListScreen = () => {
   const navigate = useNavigate();
 
   // Define fetchProducts outside useEffect so we can call it after creating/deleting
-  const fetchProducts = async () => {
+  const fetchProducts = useCallback(async () => {
     try {
       setLoading(true);
       // Public route, no token needed
@@ -51,11 +51,11 @@ const ProductListScreen = () => {
       );
       setLoading(false);
     }
-  };
+  }, [page, limit, debouncedSearch]);
 
   useEffect(() => {
     fetchProducts();
-  }, [page, limit, debouncedSearch]);
+  }, [fetchProducts]);
 
   const createProductHandler = async () => {
     if (window.confirm('Are you sure you want to create a new product?')) {

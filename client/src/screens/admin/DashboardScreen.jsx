@@ -23,12 +23,14 @@ const DashboardScreen = () => {
         // Fetch stats and recent orders in parallel
         const [statsResponse, ordersResponse] = await Promise.all([
           axios.get('/api/admin/stats', config),
-          axios.get('/api/orders', config)
+          axios.get('/api/orders?limit=5', config)
         ]);
         
         setStats(statsResponse.data);
-        // Take the 5 most recent orders for the activity feed
-        setRecentOrders(ordersResponse.data.slice(0, 5));
+        const ordersList = Array.isArray(ordersResponse.data)
+          ? ordersResponse.data
+          : (ordersResponse.data?.data || []);
+        setRecentOrders(ordersList.slice(0, 5));
         setError('');
       } catch (err) {
         setError(
@@ -163,12 +165,12 @@ const DashboardScreen = () => {
         {/* Live Activity Feed */}
         <div className="lg:col-span-2 bg-[#111111] border border-accent-gold/10 p-6 flex flex-col">
           <div className="flex justify-between items-center mb-6 border-b border-accent-gold/10 pb-4">
-            <h2 className="text-xl font-serif font-bold text-accent-gold flex items-center gap-2 tracking-tight">
+            <div className="flex items-center gap-3">
               <div className="p-2 bg-accent-gold/10 rounded-lg">
                 <svg className="w-6 h-6 text-accent-gold" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M13 10V3L4 14h7v7l9-11h-7z" /></svg>
               </div>
               <h2 className="text-2xl font-serif font-bold text-text-primary">Live Activity Feed</h2>
-            </h2>
+            </div>
             <div className="flex items-center gap-2">
               <span className="relative flex h-3 w-3">
                 <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-green-400 opacity-75"></span>
@@ -185,7 +187,7 @@ const DashboardScreen = () => {
               </div>
             ) : (
               <div className="space-y-6">
-                {recentOrders.map((order, idx) => (
+                {recentOrders.map((order) => (
                   <div key={order._id} className="relative pl-6 border-l-2 border-accent-gold/20 pb-2 last:pb-0 group">
                     <div className="absolute w-3 h-3 bg-bg-base border-2 border-accent-gold rounded-full -left-[7.5px] top-1.5 group-hover:scale-125 group-hover:bg-accent-gold transition-all"></div>
                     <div className="bg-bg-base/50 p-4 rounded-none border border-accent-gold/10 hover:border-accent-gold/30 transition-all">

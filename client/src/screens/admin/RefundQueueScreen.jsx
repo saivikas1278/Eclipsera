@@ -1,6 +1,6 @@
-import { useState, useEffect, useContext } from 'react';
+import { useState, useEffect, useContext, useCallback } from 'react';
 import axios from 'axios';
-import { useNavigate, Link } from 'react-router-dom';
+import { useNavigate } from 'react-router-dom';
 import { StoreContext } from '../../context/StoreContext';
 
 const RefundQueueScreen = () => {
@@ -13,7 +13,7 @@ const RefundQueueScreen = () => {
   const { userInfo, handleLogout } = useContext(StoreContext);
   const navigate = useNavigate();
 
-  const fetchRefunds = async () => {
+  const fetchRefunds = useCallback(async () => {
     try {
       setLoading(true);
       const config = { headers: { Authorization: `Bearer ${userInfo.token}` } };
@@ -30,7 +30,7 @@ const RefundQueueScreen = () => {
         setLoading(false);
       }
     }
-  };
+  }, [userInfo, handleLogout, navigate]);
 
   useEffect(() => {
     if (userInfo && userInfo.isAdmin) {
@@ -38,7 +38,7 @@ const RefundQueueScreen = () => {
     } else {
       navigate('/login');
     }
-  }, [userInfo, navigate]);
+  }, [userInfo, navigate, fetchRefunds]);
 
   const markRefunded = async (orderId) => {
     if (window.confirm('Confirm that this user has been manually refunded? This action cannot be undone.')) {

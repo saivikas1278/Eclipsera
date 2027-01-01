@@ -37,7 +37,8 @@ const HomeScreen = () => {
     const fetchProducts = async () => {
       try {
         setLoading(true);
-        const url = `/api/products?${searchParams.toString()}`;
+        const query = location.search ? location.search : '?limit=8';
+        const url = `/api/products${query}`;
         const { data } = await axios.get(url);
         setProducts(data.data ? data.data : data);
         setLoading(false);
@@ -83,7 +84,7 @@ const HomeScreen = () => {
 
       <div className="mb-6">
         <h3 className="text-sm font-semibold mb-3 text-text-primary">Category</h3>
-        {['All', 'General', 'Jewelry', 'Apparel', 'Accessories'].map(c => (
+        {['All', 'Jewelry', 'Home Decor', 'Candles', 'Apparel', 'Accessories', 'Gifts', 'General'].map(c => (
           <label key={c} className="flex items-center gap-3 mb-3 cursor-pointer group">
             <input
               type="checkbox"
@@ -240,12 +241,12 @@ const HomeScreen = () => {
           </div>
           <div className="flex overflow-x-auto gap-5 pb-4 snap-x snap-mandatory hide-scrollbar -mx-4 px-4 sm:mx-0 sm:px-0">
             {[
-              { name: 'Rings', image: 'https://images.unsplash.com/photo-1605100804763-247f67b2548e?w=200&h=200&fit=crop', link: '/?category=Rings' },
-              { name: 'Necklaces', image: 'https://images.unsplash.com/photo-1599643478524-fb66f7ca065b?w=200&h=200&fit=crop', link: '/?category=Necklaces' },
-              { name: 'Earrings', image: 'https://images.unsplash.com/photo-1535632066927-ab7c9ab60908?w=200&h=200&fit=crop', link: '/?category=Earrings' },
-              { name: 'Bracelets', image: 'https://images.unsplash.com/photo-1611591437281-460bfbe1220a?w=200&h=200&fit=crop', link: '/?category=Bracelets' },
-              { name: 'Watches', image: 'https://images.unsplash.com/photo-1524592094714-0f0654e20314?w=200&h=200&fit=crop', link: '/?category=Watches' },
-              { name: 'Sets', image: 'https://images.unsplash.com/photo-1515562141207-7a88fb7ce338?w=200&h=200&fit=crop', link: '/?category=Sets' },
+              { name: 'Rings', image: 'https://images.unsplash.com/photo-1605100804763-247f67b2548e?w=200&h=200&fit=crop', link: '/search?search=ring' },
+              { name: 'Necklaces', image: 'https://images.unsplash.com/photo-1599643478524-fb66f7ca065b?w=200&h=200&fit=crop', link: '/search?search=necklace' },
+              { name: 'Jewelry', image: 'https://images.unsplash.com/photo-1535632066927-ab7c9ab60908?w=200&h=200&fit=crop', link: '/search?category=Jewelry' },
+              { name: 'Candles', image: 'https://images.unsplash.com/photo-1611591437281-460bfbe1220a?w=200&h=200&fit=crop', link: '/search?category=Candles' },
+              { name: 'Home Decor', image: 'https://images.unsplash.com/photo-1524592094714-0f0654e20314?w=200&h=200&fit=crop', link: '/search?category=Home+Decor' },
+              { name: 'Gifts', image: 'https://images.unsplash.com/photo-1515562141207-7a88fb7ce338?w=200&h=200&fit=crop', link: '/search?category=Gifts' },
             ].map((cat, idx) => (
               <Link key={idx} to={cat.link} className="flex flex-col items-center gap-3 min-w-[80px] md:min-w-[100px] snap-center group">
                 <div className="w-20 h-20 md:w-24 md:h-24 rounded-full bg-surface shadow-[0_4px_20px_rgba(0,0,0,0.08)] flex items-center justify-center overflow-hidden border-2 border-transparent group-hover:border-accent-gold transition-all duration-300 transform group-hover:scale-105 group-hover:shadow-[0_8px_25px_rgba(212,175,55,0.2)]">

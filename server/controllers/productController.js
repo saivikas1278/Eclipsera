@@ -1,8 +1,35 @@
 const asyncHandler = require('express-async-handler');
 const Product = require('../models/productModel');
 const Order = require('../models/orderModel');
+const StockAlert = require('../models/stockAlertModel');
+const { sendEmail } = require('../utils/sendEmail');
 const { recordAuditLog } = require('../services/auditService');
 const { clearCache } = require('../services/cacheService');
+const { escapeRegex } = require('../utils/regex');
+
+/**
+ * Notify pending waitlist subscribers asynchronously when a product transitions from 0 to >0 stock.
+ */
+const notifyStockAlertsIfRestocked = (product, previousStock) => {
+  if (previousStock === 0 && Number(product.countInStock) > 0) {
+    (async () => {
+      try {
+        const alerts = await StockAlert.find({ product: product._id, status: 'PENDING' });
+        for (const alert of alerts) {
+          await sendEmail({
+            to: alert.email,
+            subject: `Back in Stock: ${product.name}`,
+            text: `Great news! "${product.name}" is back in stock at Eclipsera Premium. Grab yours before it sells out again!\n\nView product: ${process.env.FRONTEND_URL || 'http://localhost:3000'}/product/${product._id}`,
+          });
+          alert.status = 'NOTIFIED';
+          await alert.save();
+        }
+      } catch (err) {
+        console.error('Stock alert notification error:', err.message);
+      }
+    })();
+  }
+};
 
 /**
  * @desc    Fetch all products
@@ -95,7 +122,24 @@ const createProduct = asyncHandler(async (req, res) => {
  * @access  Private/Admin
  */
 const updateProduct = asyncHandler(async (req, res) => {
-  const { name, price, description, image, images, countInStock, paymentQRCode, upiId } = req.body;
+  const {
+    name,
+    price,
+    description,
+    image,
+    images,
+    countInStock,
+    category,
+    variants,
+    isPersonalizable,
+    personalizationLabel,
+    processingTime,
+    story,
+    materials,
+    shippingReturns,
+    paymentQRCode,
+    upiId,
+  } = req.body;
 
   const product = await Product.findById(req.params.id);
 
@@ -107,32 +151,20 @@ const updateProduct = asyncHandler(async (req, res) => {
     product.image = image;
     if (images !== undefined) product.images = images;
     product.countInStock = countInStock;
+    if (category !== undefined) product.category = category;
+    if (variants !== undefined) product.variants = variants;
+    if (isPersonalizable !== undefined) product.isPersonalizable = isPersonalizable;
+    if (personalizationLabel !== undefined) product.personalizationLabel = personalizationLabel;
+    if (processingTime !== undefined) product.processingTime = processingTime;
+    if (story !== undefined) product.story = story;
+    if (materials !== undefined) product.materials = materials;
+    if (shippingReturns !== undefined) product.shippingReturns = shippingReturns;
     if (paymentQRCode !== undefined) product.paymentQRCode = paymentQRCode;
     if (upiId !== undefined) product.upiId = upiId;
 
     const updatedProduct = await product.save();
 
-    // Automated Back-in-Stock Customer Notification
-    if (previousStock === 0 && Number(countInStock) > 0) {
-      (async () => {
-        try {
-          const StockAlert = require('../models/stockAlertModel');
-          const { sendEmail } = require('../utils/sendEmail');
-          const alerts = await StockAlert.find({ product: product._id, status: 'PENDING' });
-          for (const alert of alerts) {
-            await sendEmail({
-              to: alert.email,
-              subject: `Back in Stock: ${product.name}`,
-              text: `Great news! "${product.name}" is back in stock at Eclipsera Premium. Grab yours before it sells out again!\n\nView product: ${process.env.FRONTEND_URL || 'http://localhost:3000'}/product/${product._id}`,
-            });
-            alert.status = 'NOTIFIED';
-            await alert.save();
-          }
-        } catch (err) {
-          console.error('Stock alert notification error:', err.message);
-        }
-      })();
-    }
+    notifyStockAlertsIfRestocked(updatedProduct, previousStock);
 
     await clearCache('products_all');
     await clearCache('products_top');
@@ -280,20 +312,26 @@ const getUserReviews = asyncHandler(async (req, res) => {
  * @access  Public
  */
 const getRelatedProducts = asyncHandler(async (req, res) => {
-  const product = await Product.findById(req.params.id);
+  const product = await Product.findById(req.params.id).select('category').lean();
   
   if (product) {
     // Find products in same category, exclude current product, limit to 4
     const relatedProducts = await Product.find({
       _id: { $ne: product._id },
       category: product.category || 'General'
-    }).limit(4);
+    })
+      .select('name price image rating numReviews countInStock category')
+      .limit(4)
+      .lean();
     
-    // If not enough related in category, fetch random ones to fill up
+    // If not enough related in category, fetch more to fill up
     if (relatedProducts.length < 4) {
       const moreProducts = await Product.find({
         _id: { $nin: [product._id, ...relatedProducts.map(p => p._id)] }
-      }).limit(4 - relatedProducts.length);
+      })
+        .select('name price image rating numReviews countInStock category')
+        .limit(4 - relatedProducts.length)
+        .lean();
       relatedProducts.push(...moreProducts);
     }
     
@@ -320,9 +358,11 @@ const bulkUpdateProducts = asyncHandler(async (req, res) => {
   for (const update of updates) {
     const product = await Product.findById(update._id);
     if (product) {
+      const previousStock = product.countInStock || 0;
       if (update.price !== undefined) product.price = update.price;
       if (update.stockQuantity !== undefined) product.countInStock = update.stockQuantity;
-      await product.save();
+      const saved = await product.save();
+      notifyStockAlertsIfRestocked(saved, previousStock);
     }
   }
 
@@ -494,8 +534,11 @@ const aiSearchProducts = asyncHandler(async (req, res) => {
 
   const categoryKeywords = {
     Jewelry: ['jewelry', 'ring', 'necklace', 'bracelet', 'pendant', 'chain', 'earring', 'silver', 'gold'],
+    'Home Decor': ['home', 'decor', 'vase', 'sculpture', 'wall', 'tray', 'ceramic'],
+    Candles: ['candle', 'scent', 'aroma', 'wax', 'fragrance'],
     Apparel: ['apparel', 'shirt', 'hoodie', 'tshirt', 'cloth', 'wear', 'jacket'],
     Accessories: ['accessory', 'accessories', 'keychain', 'bag', 'wallet', 'case', 'strap'],
+    Gifts: ['gift', 'hamper', 'present', 'set'],
   };
 
   let detectedCategory = null;
@@ -507,9 +550,14 @@ const aiSearchProducts = asyncHandler(async (req, res) => {
   }
 
   const cleanSearchTerms = lower
-    .replace(/(?:under|below|above|over|less than|more than)\s*(?:rs\.?|inr|₹)?\s*\d+\s*k?/gi, '')
+    .replace(/(?:under|below|above|over|less than|more than)\s*(?:rs\.?|inr|₹)?\s*\d+(?:\.\d+)?\s*k?/gi, '')
     .replace(/\b(for|a|an|the|gift|best|cheap|luxury|items|products|looking|want|show|me)\b/gi, '')
     .trim();
+
+  const escapedTokens = cleanSearchTerms
+    .split(/\s+/)
+    .filter(Boolean)
+    .map(escapeRegex);
 
   const conditions = [];
 
@@ -523,8 +571,8 @@ const aiSearchProducts = asyncHandler(async (req, res) => {
     conditions.push({ category: detectedCategory });
   }
 
-  if (cleanSearchTerms) {
-    const termRegex = new RegExp(cleanSearchTerms.split(/\s+/).filter(Boolean).join('|'), 'i');
+  if (escapedTokens.length > 0) {
+    const termRegex = new RegExp(escapedTokens.join('|'), 'i');
     conditions.push({
       $or: [
         { name: termRegex },
@@ -542,8 +590,8 @@ const aiSearchProducts = asyncHandler(async (req, res) => {
     .limit(16)
     .lean();
 
-  if (products.length === 0 && cleanSearchTerms) {
-    const termRegex = new RegExp(cleanSearchTerms.split(/\s+/)[0], 'i');
+  if (products.length === 0 && escapedTokens.length > 0) {
+    const termRegex = new RegExp(escapedTokens[0], 'i');
     products = await Product.find({
       $or: [{ name: termRegex }, { description: termRegex }],
     })

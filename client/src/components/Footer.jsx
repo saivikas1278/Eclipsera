@@ -27,6 +27,7 @@ const Footer = () => {
       toast.success('Thank you! Your feedback has been sent directly to the admins.', { icon: '✨' });
       setFeedback('');
     } catch (err) {
+      console.error('Feedback error:', err);
       toast.error('Failed to send feedback. Please try again later.');
     } finally {
       setLoading(false);

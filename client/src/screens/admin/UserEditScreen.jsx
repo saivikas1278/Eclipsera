@@ -135,7 +135,7 @@ const UserEditScreen = () => {
                 type="checkbox"
                 checked={isAdmin}
                 onChange={(e) => setIsAdmin(e.target.checked)}
-                className="w-5 h-5 text-accent-gold bg-surface border-accent-gold/20 rounded focus:ring-accent-gold focus:ring-2 cursor-pointer accent-terracotta"
+                className="w-5 h-5 text-accent-gold bg-surface border-accent-gold/20 rounded focus:ring-accent-gold focus:ring-2 cursor-pointer accent-accent-gold"
               />
               <label htmlFor="isAdmin" className="ml-3 text-sm font-semibold text-text-primary/80 cursor-pointer select-none">
                 Is Admin

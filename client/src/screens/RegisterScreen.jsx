@@ -26,7 +26,7 @@ const RegisterScreen = () => {
     mode: 'onTouched',
   });
 
-  const { setUserInfo } = useContext(StoreContext);
+  const { updateSession } = useContext(StoreContext);
   const navigate = useNavigate();
   const location = useLocation();
 
@@ -42,8 +42,7 @@ const RegisterScreen = () => {
         { name: dataForm.name, email: dataForm.email, password: dataForm.password },
         config
       );
-      setUserInfo(data);
-      localStorage.setItem('userInfo', JSON.stringify(data));
+      updateSession(data);
       navigate(redirect);
     } catch (err) {
       setError(err.response?.data?.message || err.message);
@@ -61,8 +60,7 @@ const RegisterScreen = () => {
         { credential: credentialResponse.credential },
         config
       );
-      setUserInfo(data);
-      localStorage.setItem('userInfo', JSON.stringify(data));
+      updateSession(data);
       navigate(redirect);
     } catch (err) {
       setError(err.response?.data?.message || err.message);

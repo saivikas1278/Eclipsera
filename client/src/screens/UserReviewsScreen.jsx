@@ -2,7 +2,6 @@ import { useState, useEffect, useContext } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import axios from 'axios';
 import { StoreContext } from '../context/StoreContext';
-import ProfileSidebar from '../components/ProfileSidebar'; // Can be removed later
 
 const UserReviewsScreen = ({ setActiveTab }) => {
   const { userInfo } = useContext(StoreContext);

@@ -28,7 +28,7 @@ export const StoreProvider = ({ children }) => {
       const identifier = userInfo?._id || userInfo?.email || 'guest';
       const savedCart = localStorage.getItem(`eclipsera_cart_${identifier}`);
       return savedCart ? JSON.parse(savedCart) : [];
-    } catch (e) {
+    } catch {
       return [];
     }
   });
@@ -38,7 +38,7 @@ export const StoreProvider = ({ children }) => {
       const identifier = userInfo?._id || userInfo?.email || 'guest';
       const savedShipping = localStorage.getItem(`eclipsera_address_${identifier}`);
       return savedShipping ? JSON.parse(savedShipping) : {};
-    } catch (e) {
+    } catch {
       return {};
     }
   });
@@ -48,7 +48,7 @@ export const StoreProvider = ({ children }) => {
       const identifier = userInfo?._id || userInfo?.email || 'guest';
       const savedWishlist = localStorage.getItem(`eclipsera_wishlist_${identifier}`);
       return savedWishlist ? JSON.parse(savedWishlist) : [];
-    } catch (e) {
+    } catch {
       return [];
     }
   });
@@ -58,11 +58,15 @@ export const StoreProvider = ({ children }) => {
       const identifier = userInfo?._id || userInfo?.email || 'guest';
       const savedLater = localStorage.getItem(`eclipsera_saved_${identifier}`);
       return savedLater ? JSON.parse(savedLater) : [];
-    } catch (e) {
+    } catch {
       return [];
     }
   });
   const [isCartDrawerOpen, setIsCartDrawerOpen] = useState(false);
+
+  const isFirstRender = useRef(true);
+  const skipNextSyncRef = useRef(false);
+  const syncTimeoutRef = useRef(null);
 
   // Sync state when the logged-in user changes (or on initial mount)
   useEffect(() => {
@@ -77,20 +81,30 @@ export const StoreProvider = ({ children }) => {
           const { data } = await axios.get('/api/cart', config);
           
           const merged = [...localCart];
+          let addedFromServer = false;
           data.items.forEach(serverItem => {
             const exists = merged.find(localItem => 
               (localItem.cartItemId && localItem.cartItemId === serverItem.cartItemId) || 
               (!localItem.cartItemId && localItem._id === serverItem._id)
             );
-            if (!exists) merged.push(serverItem);
+            if (!exists) {
+              merged.push(serverItem);
+              addedFromServer = true;
+            }
           });
           
           if (mounted) {
+            if (!addedFromServer && localCart.length === data.items.length) {
+              skipNextSyncRef.current = true;
+            }
             setCartItems(merged);
             localStorage.setItem(getStorageKey('cart'), JSON.stringify(merged));
           }
         } else {
-          if (mounted) setCartItems(localCart);
+          if (mounted) {
+            skipNextSyncRef.current = true;
+            setCartItems(localCart);
+          }
         }
       } catch (error) {
         console.error('Failed to load/sync cart', error);
@@ -122,10 +136,14 @@ export const StoreProvider = ({ children }) => {
   }, [userInfo?._id]);
 
   // Sync cart to backend whenever it changes
-  const isFirstRender = useRef(true);
   useEffect(() => {
     if (isFirstRender.current) {
       isFirstRender.current = false;
+      return;
+    }
+
+    if (skipNextSyncRef.current) {
+      skipNextSyncRef.current = false;
       return;
     }
     
@@ -140,13 +158,22 @@ export const StoreProvider = ({ children }) => {
       }
     };
     
-    const timeoutId = setTimeout(syncToBackend, 800);
-    return () => clearTimeout(timeoutId);
+    syncTimeoutRef.current = setTimeout(syncToBackend, 800);
+    return () => {
+      if (syncTimeoutRef.current) {
+        clearTimeout(syncTimeoutRef.current);
+      }
+    };
   }, [cartItems, userInfo]);
 
   const addToCart = (product, qty, variant = null, personalization = '') => {
-    if (qty > product.countInStock) {
-      window.alert('Sorry, you cannot add more of this item than is currently in stock.');
+    const matchedVariant = variant
+      ? product.variants?.find((v) => v.name === variant)
+      : null;
+    const maxStock = matchedVariant ? matchedVariant.countInStock : product.countInStock;
+
+    if (qty > maxStock) {
+      toast.error('Sorry, you cannot add more of this item than is currently in stock.');
       return;
     }
 
@@ -203,11 +230,20 @@ export const StoreProvider = ({ children }) => {
   };
 
   const clearCart = () => {
+    if (syncTimeoutRef.current) {
+      clearTimeout(syncTimeoutRef.current);
+    }
+    skipNextSyncRef.current = true;
     setCartItems([]);
     try {
       localStorage.removeItem(getStorageKey('cart'));
     } catch (error) {
       console.error('Failed to clear scoped cart in localStorage:', error);
+    }
+    if (userInfo?.token) {
+      axios
+        .post('/api/cart', { items: [] }, { headers: { Authorization: `Bearer ${userInfo.token}` } })
+        .catch((error) => console.error('Failed to clear server cart:', error));
     }
   };
 
@@ -304,9 +340,14 @@ export const StoreProvider = ({ children }) => {
 
   // Explicit logout to completely wipe React memory state
   const handleLogout = () => {
+    if (syncTimeoutRef.current) {
+      clearTimeout(syncTimeoutRef.current);
+    }
+    skipNextSyncRef.current = true;
     setUserInfo(null);
     setCartItems([]);
     setWishlistItems([]);
+    setSavedForLaterItems([]);
     setShippingAddress({});
     try {
       localStorage.removeItem('userInfo');

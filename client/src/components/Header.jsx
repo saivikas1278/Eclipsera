@@ -29,30 +29,27 @@ const Header = () => {
     accountMenuTimeoutRef.current = setTimeout(() => setIsAccountMenuOpen(false), 200);
   };
 
-  // Handle sticky nav blur and smart scroll-hide
+  // Handle sticky nav blur and smart scroll-hide using ref to avoid re-attaching listeners
   const [isHidden, setIsHidden] = useState(false);
-  const [lastScrollY, setLastScrollY] = useState(0);
+  const lastScrollYRef = useRef(0);
 
   useEffect(() => {
     const handleScroll = () => {
       const currentScrollY = window.scrollY;
-      
-      // Determine if scrolled down enough for styling
       setIsScrolled(currentScrollY > 20);
-      
-      // Smart scroll hide/show logic
-      if (currentScrollY > lastScrollY && currentScrollY > 100) {
-        setIsHidden(true); // Scrolling down
+
+      if (currentScrollY > lastScrollYRef.current && currentScrollY > 100) {
+        setIsHidden(true);
       } else {
-        setIsHidden(false); // Scrolling up
+        setIsHidden(false);
       }
-      
-      setLastScrollY(currentScrollY);
+
+      lastScrollYRef.current = currentScrollY;
     };
-    
+
     window.addEventListener('scroll', handleScroll, { passive: true });
     return () => window.removeEventListener('scroll', handleScroll);
-  }, [lastScrollY]);
+  }, []);
 
   const logoutHandler = () => {
     handleLogout();

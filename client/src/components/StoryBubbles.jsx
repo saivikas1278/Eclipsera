@@ -1,5 +1,4 @@
 import { Link } from 'react-router-dom';
-import OptimizedImage from './OptimizedImage';
 
 const categories = [
   { name: 'Home', image: '/images/category_home.png', path: '/search?category=Home' },

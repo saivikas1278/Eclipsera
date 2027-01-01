@@ -14,6 +14,14 @@ const ProductEditScreen = () => {
   const [images, setImages] = useState([]);
   const [description, setDescription] = useState('');
   const [countInStock, setCountInStock] = useState(0);
+  const [category, setCategory] = useState('General');
+  const [processingTime, setProcessingTime] = useState('Handmade in 3-5 business days');
+  const [isPersonalizable, setIsPersonalizable] = useState(false);
+  const [personalizationLabel, setPersonalizationLabel] = useState('Custom Engraving (Max 20 chars)');
+  const [story, setStory] = useState('');
+  const [materials, setMaterials] = useState('');
+  const [shippingReturns, setShippingReturns] = useState('');
+  const [variants, setVariants] = useState([]);
   const [paymentQRCode, setPaymentQRCode] = useState('');
   const [upiId, setUpiId] = useState('');
 
@@ -40,6 +48,14 @@ const ProductEditScreen = () => {
         setImages(data.images || []);
         setDescription(data.description);
         setCountInStock(data.countInStock);
+        setCategory(data.category || 'General');
+        setProcessingTime(data.processingTime || 'Handmade in 3-5 business days');
+        setIsPersonalizable(Boolean(data.isPersonalizable));
+        setPersonalizationLabel(data.personalizationLabel || 'Custom Engraving (Max 20 chars)');
+        setStory(data.story || '');
+        setMaterials(data.materials || '');
+        setShippingReturns(data.shippingReturns || '');
+        setVariants(data.variants || []);
         setPaymentQRCode(data.paymentQRCode || '');
         setUpiId(data.upiId || '');
         setLoading(false);
@@ -129,32 +145,21 @@ const ProductEditScreen = () => {
     setImages(images.filter((_, index) => index !== indexToRemove));
   };
 
-  const uploadPaymentQRHandler = async (e) => {
-    const file = e.target.files[0];
-    const formData = new FormData();
-    formData.append('image', file);
-    setUploading(true);
-    setUploadError(null);
+  const addVariantHandler = () => {
+    setVariants([...variants, { name: '', countInStock: 0 }]);
+  };
 
-    try {
-      const config = {
-        headers: {
-          'Content-Type': 'multipart/form-data',
-          Authorization: `Bearer ${userInfo.token}`,
-        },
-      };
+  const updateVariantHandler = (index, field, value) => {
+    const updated = [...variants];
+    updated[index] = {
+      ...updated[index],
+      [field]: field === 'countInStock' ? Number(value) : value,
+    };
+    setVariants(updated);
+  };
 
-      const { data } = await axios.post('/api/upload', formData, config);
-      setPaymentQRCode(data);
-      setUploading(false);
-    } catch (err) {
-      setUploadError(
-        err.response && err.response.data.message
-          ? err.response.data.message
-          : err.message
-      );
-      setUploading(false);
-    }
+  const removeVariantHandler = (index) => {
+    setVariants(variants.filter((_, i) => i !== index));
   };
 
   const submitHandler = async (e) => {
@@ -169,9 +174,28 @@ const ProductEditScreen = () => {
         },
       };
 
+      const cleanedVariants = variants.filter((v) => v.name && v.name.trim());
+
       await axios.put(
         `/api/products/${productId}`,
-        { name, price, image, images, description, countInStock, paymentQRCode, upiId },
+        {
+          name,
+          price: Number(price),
+          image,
+          images,
+          description,
+          countInStock: Number(countInStock),
+          category,
+          processingTime,
+          isPersonalizable,
+          personalizationLabel,
+          story,
+          materials,
+          shippingReturns,
+          variants: cleanedVariants,
+          paymentQRCode,
+          upiId,
+        },
         config
       );
 
@@ -344,6 +368,9 @@ const ProductEditScreen = () => {
                   Uploading gallery...
                 </div>
               )}
+              {uploadMultipleError && (
+                <div className="bg-red-500/10 text-red-500 p-3 rounded-lg mb-4 text-sm font-bold border border-red-500/20">{uploadMultipleError}</div>
+              )}
 
               {images.length > 0 && (
                 <div className="flex flex-wrap gap-4 mt-2">
@@ -363,16 +390,133 @@ const ProductEditScreen = () => {
               )}
             </div>
 
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-6 pt-4 border-t border-accent-gold/10">
+              <div>
+                <label className="block text-xs font-bold text-text-secondary uppercase tracking-widest mb-2">Category</label>
+                <select
+                  value={category}
+                  onChange={(e) => setCategory(e.target.value)}
+                  className="w-full px-5 py-4 rounded-xl bg-bg-base/50 border border-accent-gold/20 text-text-primary focus:ring-2 focus:ring-accent-gold outline-none transition-all duration-300"
+                >
+                  {['General', 'Jewelry', 'Home Decor', 'Candles', 'Apparel', 'Accessories', 'Gifts', 'New', 'BestSellers'].map((cat) => (
+                    <option key={cat} value={cat}>{cat}</option>
+                  ))}
+                </select>
+              </div>
+              <div>
+                <label className="block text-xs font-bold text-text-secondary uppercase tracking-widest mb-2">Processing Time</label>
+                <input
+                  type="text"
+                  value={processingTime}
+                  onChange={(e) => setProcessingTime(e.target.value)}
+                  className="w-full px-5 py-4 rounded-xl bg-bg-base/50 border border-accent-gold/20 text-text-primary focus:ring-2 focus:ring-accent-gold outline-none transition-all duration-300"
+                  placeholder="Handmade in 3-5 business days"
+                />
+              </div>
+            </div>
+
+            <div className="pt-4 border-t border-accent-gold/10 space-y-4">
+              <div className="flex items-center justify-between">
+                <label className="text-xs font-bold text-text-secondary uppercase tracking-widest">Variants (Optional)</label>
+                <button
+                  type="button"
+                  onClick={addVariantHandler}
+                  className="text-xs font-bold text-accent-gold border border-accent-gold/30 hover:bg-accent-gold hover:text-bg-base px-3 py-1.5 rounded-lg transition-colors"
+                >
+                  + Add Variant
+                </button>
+              </div>
+              {variants.map((variant, idx) => (
+                <div key={idx} className="flex gap-3 items-center">
+                  <input
+                    type="text"
+                    value={variant.name}
+                    onChange={(e) => updateVariantHandler(idx, 'name', e.target.value)}
+                    placeholder="Variant name (e.g. Small, 18K Gold)"
+                    className="flex-1 px-4 py-3 rounded-xl bg-bg-base/50 border border-accent-gold/20 text-text-primary text-sm outline-none focus:border-accent-gold"
+                  />
+                  <input
+                    type="number"
+                    value={variant.countInStock}
+                    onChange={(e) => updateVariantHandler(idx, 'countInStock', e.target.value)}
+                    placeholder="Stock"
+                    className="w-28 px-4 py-3 rounded-xl bg-bg-base/50 border border-accent-gold/20 text-text-primary text-sm outline-none focus:border-accent-gold"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => removeVariantHandler(idx)}
+                    className="px-3 py-3 text-red-400 hover:text-red-500 text-xs font-bold"
+                  >
+                    Remove
+                  </button>
+                </div>
+              ))}
+            </div>
+
+            <div className="pt-4 border-t border-accent-gold/10 space-y-4">
+              <label className="flex items-center gap-3 cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={isPersonalizable}
+                  onChange={(e) => setIsPersonalizable(e.target.checked)}
+                  className="w-5 h-5 accent-accent-gold rounded cursor-pointer"
+                />
+                <span className="text-sm font-bold text-text-primary">Allow Custom Personalization / Engraving</span>
+              </label>
+              {isPersonalizable && (
+                <input
+                  type="text"
+                  value={personalizationLabel}
+                  onChange={(e) => setPersonalizationLabel(e.target.value)}
+                  className="w-full px-5 py-3 rounded-xl bg-bg-base/50 border border-accent-gold/20 text-text-primary text-sm outline-none focus:border-accent-gold"
+                  placeholder="Personalization label"
+                />
+              )}
+            </div>
+
             <div className="pt-4 border-t border-accent-gold/10">
               <label className="block text-xs font-bold text-text-secondary uppercase tracking-widest mb-2">Description</label>
               <textarea
-                rows="6"
+                rows="5"
                 className="w-full px-5 py-4 rounded-xl bg-bg-base/50 border border-accent-gold/20 text-text-primary focus:ring-2 focus:ring-accent-gold focus:border-accent-gold outline-none transition-all duration-300"
                 placeholder="Enter rich product description..."
                 value={description}
                 onChange={(e) => setDescription(e.target.value)}
                 required
               ></textarea>
+            </div>
+
+            <div className="grid grid-cols-1 gap-4">
+              <div>
+                <label className="block text-xs font-bold text-text-secondary uppercase tracking-widest mb-2">The Story Behind This Piece</label>
+                <textarea
+                  rows="3"
+                  value={story}
+                  onChange={(e) => setStory(e.target.value)}
+                  className="w-full px-5 py-3 rounded-xl bg-bg-base/50 border border-accent-gold/20 text-text-primary text-sm outline-none focus:border-accent-gold"
+                  placeholder="Optional artisan story..."
+                ></textarea>
+              </div>
+              <div>
+                <label className="block text-xs font-bold text-text-secondary uppercase tracking-widest mb-2">Materials & Care</label>
+                <textarea
+                  rows="2"
+                  value={materials}
+                  onChange={(e) => setMaterials(e.target.value)}
+                  className="w-full px-5 py-3 rounded-xl bg-bg-base/50 border border-accent-gold/20 text-text-primary text-sm outline-none focus:border-accent-gold"
+                  placeholder="Optional materials and care instructions..."
+                ></textarea>
+              </div>
+              <div>
+                <label className="block text-xs font-bold text-text-secondary uppercase tracking-widest mb-2">Shipping & Returns Note</label>
+                <textarea
+                  rows="2"
+                  value={shippingReturns}
+                  onChange={(e) => setShippingReturns(e.target.value)}
+                  className="w-full px-5 py-3 rounded-xl bg-bg-base/50 border border-accent-gold/20 text-text-primary text-sm outline-none focus:border-accent-gold"
+                  placeholder="Optional custom shipping/returns note..."
+                ></textarea>
+              </div>
             </div>
 
             {/* Sticky Save Bar */}
